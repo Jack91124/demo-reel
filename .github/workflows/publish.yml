@@ -30,6 +30,10 @@ jobs:
 
   publish:
     needs: build
+    # Until the PyPI trusted publisher is registered, skip instead of failing the
+    # run: set the repository variable PYPI_READY=true once the one-time setup in
+    # the header comment is done. Tags then publish automatically.
+    if: vars.PYPI_READY == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

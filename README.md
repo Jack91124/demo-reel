@@ -287,7 +287,9 @@ session formats (Gemini CLI, Cursor, DSH), a `--poster` auto-thumbnail, and user
 Pushing a `v*` tag builds the sdist + wheel and publishes to PyPI via
 [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) — no API token in the repo.
 The one-time PyPI setup (project `demo-reel`, workflow `publish.yml`, environment `pypi`) is
-documented at the top of [`.github/workflows/publish.yml`](.github/workflows/publish.yml).
+documented at the top of [`.github/workflows/publish.yml`](.github/workflows/publish.yml). Until it is
+done the publish job is skipped rather than failed — set the repository variable
+`PYPI_READY=true` and the next `v*` tag publishes on its own.
 
 ## License
 
