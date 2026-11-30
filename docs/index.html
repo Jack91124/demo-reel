@@ -137,6 +137,13 @@ label = "claude"
 text = "The decoder ignores exp. I will reject tokens whose exp is in the past."</code></pre>
   <p class="lede" style="margin-top:24px">Change a line, re-render, commit. The diff shows exactly what changed in the demo —
   which is something a 4 MB GIF in your repo will never do.</p>
+  <p class="lede">And when the arguments cannot work, you get one line and exit code 2 — never a traceback, never a
+  half-written file:</p>
+  <pre><code>$ demoreel render nope.toml -o x.mp4
+error: script not found: nope.toml
+
+$ demoreel render demo.toml -o x.xyz
+error: unsupported output extension '.xyz': demo-reel writes .mp4 or .gif only</code></pre>
 </section>
 
 <section>
