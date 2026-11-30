@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "demo-reel"
-version = "0.1.0"
+version = "0.1.1"
 description = "Render pixel-perfect terminal and AI-agent session demos from a TOML script - no screen recording, no headless browser."
 readme = "README.md"
 license = "MIT"

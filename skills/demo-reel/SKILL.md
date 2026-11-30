@@ -3,7 +3,7 @@ name: demo-reel
 description: Render a terminal demo, CLI walkthrough, or AI agent session into an MP4/GIF video from a text file, with no screen recording and no browser. Use when the user wants a demo GIF for a README, a reproducible terminal screencast, a video of a Claude Code / Codex session, or needs to re-render an existing demo after a copy change.
 license: MIT
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   homepage: "https://github.com/Jack91124/demo-reel"
   source: "https://github.com/Jack91124/demo-reel"
 ---
@@ -72,6 +72,9 @@ so Chinese and Japanese captions do not overlap.
 
 - Never claim a demo exists until `demoreel render` exited 0 and the output file is non-empty.
   Report the real numbers: duration, frame count, file size.
+- Exit code `2` always means "the arguments cannot produce a video" and the reason is on
+  stderr as a single line (`error: ...`). Read that line and fix it — do not retry the same
+  command hoping for a different result.
 - Prefer `--gif` for README embeds (hundreds of KB) and MP4 for release pages and social posts.
 - If a font is missing the renderer falls back to Pillow's bitmap face rather than crashing —
   say so instead of shipping a demo that looks broken.

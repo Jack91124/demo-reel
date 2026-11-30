@@ -11,6 +11,9 @@ from . import encode
 from .term import (DEFAULT_FONT, DEFAULT_FONT_BOLD, DEFAULT_FONT_CJK,
                    DEFAULT_FONT_CJK_BOLD, Grid, Renderer, Style)
 
+# Errors we raise on purpose: the message is already user-facing.
+USER_ERRORS = (script_mod.ScriptError, encode.EncodeError, ValueError, RuntimeError)
+
 
 def _renderer_for(meta: dict) -> Renderer:
     """Build a renderer from a script's [meta] block, honouring font overrides."""
@@ -48,7 +51,10 @@ def render_script(spec_path: str, out: str, gif: bool = False, fps: int = None,
     demo = script_mod.parse(spec_path)
     meta = demo.meta
     r = _renderer_for(meta)
-    fps = fps or int(meta.get("fps", 30))
+    fps = int(fps if fps is not None else meta.get("fps", 30))
+    if fps <= 0:
+        raise encode.EncodeError(f"fps must be a positive integer, got {fps}")
+    encode.check_output(out, gif)
     total = max(1, int(round(demo.duration * fps)))
     grid = Grid(r.cols, r.rows)
     idx = 0
@@ -69,7 +75,14 @@ def render_script(spec_path: str, out: str, gif: bool = False, fps: int = None,
             if on_progress and f % max(1, total // 20) == 0:
                 on_progress(f, total)
 
-    os.makedirs(os.path.dirname(os.path.abspath(out)) or ".", exist_ok=True)
+    out_dir = os.path.dirname(os.path.abspath(out)) or "."
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except OSError as exc:
+        raise encode.EncodeError(
+            f"cannot create output directory {out_dir}: {exc.strerror or exc}") from None
+    if not os.access(out_dir, os.W_OK):
+        raise encode.EncodeError(f"output directory is not writable: {out_dir}")
     t0 = time.time()
     encode.stream(frames(), r.W, r.H, fps, out, ffmpeg=ffmpeg, crf=crf, gif=gif)
     return {"out": out, "frames": total, "fps": fps, "size": f"{r.W}x{r.H}",
@@ -78,6 +91,9 @@ def render_script(spec_path: str, out: str, gif: bool = False, fps: int = None,
 
 
 def still(spec_path: str, out_png: str, at: float = 1.0) -> str:
+    if os.path.splitext(out_png)[1].lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+        raise encode.EncodeError(
+            f"still writes an image: use .png (got {out_png})")
     demo = script_mod.parse(spec_path)
     meta = demo.meta
     r = _renderer_for(meta)
@@ -87,7 +103,11 @@ def still(spec_path: str, out_png: str, at: float = 1.0) -> str:
             break
         _apply(grid, ev, {})
     img = r.frame(grid, caption=script_mod.caption_at(demo, at), cursor_on=True)
-    img.save(out_png)
+    try:
+        img.save(out_png)
+    except OSError as exc:
+        raise encode.EncodeError(
+            f"cannot write {out_png}: {exc.strerror or exc}") from None
     return out_png
 
 
@@ -107,6 +127,17 @@ def _default_title(session: str) -> str:
 
 
 def main(argv=None) -> int:
+    try:
+        return _run(argv)
+    except USER_ERRORS as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("error: interrupted", file=sys.stderr)
+        return 130
+
+
+def _run(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="demoreel",
                                  description="Scripted, pixel-perfect terminal demos as MP4/GIF.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -159,6 +190,13 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "from-session":
         from . import fromsession
+        if not os.path.exists(a.session):
+            print(f"error: session log not found: {a.session}", file=sys.stderr)
+            return 2
+        if os.path.isdir(a.session):
+            print(f"error: expected a .jsonl session log, got a directory: {a.session}",
+                  file=sys.stderr)
+            return 2
         try:
             msgs = fromsession.load_session(a.session)
         except ValueError as exc:

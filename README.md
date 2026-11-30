@@ -65,7 +65,7 @@ Change a line, re-render, commit. Your demo is now reviewable in a pull request.
 ## Install
 
 ```bash
-pip install "git+https://github.com/Jack91124/demo-reel"   # 0.1.0, pre-PyPI
+pip install "git+https://github.com/Jack91124/demo-reel"   # 0.1.1, pre-PyPI
 # once published:  pip install demo-reel
 ```
 
@@ -199,6 +199,28 @@ demoreel from-session <session.jsonl> -o <out.toml> [--render out.mp4] [--gif]
 
 `render` streams raw RGB24 frames straight into `ffmpeg` over a pipe — **no frames are written to disk**, so a 13-second 1080p demo costs one subprocess and about as much wall time as its duration. MP4 uses `libx264 -preset medium -crf 18 -pix_fmt yuv420p -movflags +faststart` (plays everywhere); GIF uses a two-pass palette (`palettegen` → `paletteuse` with bayer dithering).
 
+**Exit codes.** `0` = the file exists and is non-empty. `2` = the inputs cannot produce a
+video, and the reason is one line on stderr — no traceback, nothing written:
+
+```
+$ demoreel render nope.toml -o x.mp4
+error: script not found: nope.toml
+
+$ demoreel render demos/aem.toml -o x.xyz
+error: unsupported output extension '.xyz': demo-reel writes .mp4 or .gif only
+
+$ demoreel render demos/aem.toml -o x.mp4 --fps 0
+error: fps must be a positive integer, got 0
+
+$ demoreel from-session nope.jsonl -o y.toml
+error: session log not found: nope.jsonl
+```
+
+Broken TOML reports the line and column, an unknown `type =` names the type, `--gif` must agree
+with a `.gif` output path, `still` only writes image formats, and an unwritable output directory
+is caught before rendering starts. If ffmpeg itself fails, its last stderr lines are printed
+instead of a bare exit code.
+
 ---
 
 ## Use it as an agent skill
@@ -234,7 +256,7 @@ a demo exists before `render` exited 0.
 git clone https://github.com/Jack91124/demo-reel
 cd demo-reel
 pip install -e ".[dev]"
-python -m pytest tests -q                   # 39 tests, ~0.4 s
+python -m pytest tests -q                   # 53 tests, ~0.5 s
 ```
 
 Tests synthesise Claude/Codex session fixtures in temp dirs — they never read your real agent history and never write outside `tmpdir`.

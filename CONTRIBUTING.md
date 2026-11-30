@@ -33,7 +33,7 @@ the bar for a useful contribution is low and the review is fast.
 git clone https://github.com/Jack91124/demo-reel
 cd demo-reel
 python -m pip install -e ".[dev]"
-python -m pytest tests -q              # 39 tests, under a second
+python -m pytest tests -q              # 53 tests, under a second
 
 # try your change against a real render
 python -m demoreel render demos/aem.toml -o out/scratch.mp4 --quiet

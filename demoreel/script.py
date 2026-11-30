@@ -10,9 +10,14 @@ identical for the two.
 """
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field
 from typing import List, Optional
+
+
+class ScriptError(ValueError):
+    """A script problem the user can fix: missing file, bad TOML, bad step."""
 
 
 @dataclass
@@ -54,8 +59,17 @@ def _typing(events, t, text, style, cps, mult=1.0):
 
 
 def parse(path: str) -> Demo:
-    with open(path, "rb") as f:
-        doc = tomllib.load(f)
+    if not os.path.exists(path):
+        raise ScriptError(f"script not found: {path}")
+    if os.path.isdir(path):
+        raise ScriptError(f"expected a .toml script file, got a directory: {path}")
+    try:
+        with open(path, "rb") as f:
+            doc = tomllib.load(f)
+    except OSError as exc:
+        raise ScriptError(f"cannot read script {path}: {exc.strerror or exc}") from None
+    except tomllib.TOMLDecodeError as exc:
+        raise ScriptError(f"invalid TOML in {path}: {exc}") from None
     meta = doc.get("meta", {})
     cps = float(meta.get("chars_per_second", 30))
     out_delay = float(meta.get("output_delay", 0.055))
@@ -113,7 +127,7 @@ def parse(path: str) -> Demo:
                 events.append(Event(t, "line", "    " + ln, _style(step.get("out_style", "dim"))))
                 t += out_delay * 0.8
         else:
-            raise ValueError(f"unknown step type: {kind!r}")
+            raise ScriptError(f"unknown step type: {kind!r} (expected cmd/out/clear/pause/banner/user/assistant/tool)")
 
         if cap:
             captions.append(Caption(t, t + float(step.get("caption_hold", 2.2)), cap))

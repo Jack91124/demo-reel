@@ -367,5 +367,114 @@ class TestRendering(unittest.TestCase):
         self.assertEqual(g.row, 2)
 
 
+# --------------------------------------------------------------------------- #
+# CLI error paths: every failure must be a one-line message + exit 2
+# --------------------------------------------------------------------------- #
+
+class TestCliErrors(unittest.TestCase):
+    def _main(self, *argv):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        from demoreel import cli
+        err = io.StringIO()
+        with redirect_stderr(err), redirect_stdout(io.StringIO()):
+            code = cli.main(list(argv))
+        return code, err.getvalue()
+
+    def test_missing_script_is_reported_not_traced(self):
+        code, err = self._main("inspect", "definitely-not-here.toml")
+        self.assertEqual(code, 2)
+        self.assertIn("script not found", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_render_missing_script_exits_2(self):
+        code, err = self._main("render", "definitely-not-here.toml", "-o", "x.mp4")
+        self.assertEqual(code, 2)
+        self.assertIn("script not found", err)
+
+    def test_still_missing_script_exits_2(self):
+        code, err = self._main("still", "definitely-not-here.toml", "-o", "x.png")
+        self.assertEqual(code, 2)
+        self.assertIn("script not found", err)
+
+    def test_broken_toml_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "bad.toml"
+            p.write_text("[meta\nnot toml at all", encoding="utf-8")
+            code, err = self._main("inspect", str(p))
+            self.assertEqual(code, 2)
+            self.assertIn("invalid TOML", err)
+            self.assertNotIn("Traceback", err)
+
+    def test_unknown_step_type_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "bad.toml"
+            p.write_text('[[steps]]\ntype = "nope"\n', encoding="utf-8")
+            code, err = self._main("inspect", str(p))
+            self.assertEqual(code, 2)
+            self.assertIn("unknown step type", err)
+
+    def test_zero_fps_is_rejected(self):
+        code, err = self._main("render", str(ROOT / "demos" / "aem.toml"),
+                               "-o", "x.mp4", "--fps", "0")
+        self.assertEqual(code, 2)
+        self.assertIn("fps must be a positive integer", err)
+
+    def test_unknown_output_extension_is_rejected(self):
+        code, err = self._main("render", str(ROOT / "demos" / "aem.toml"),
+                               "-o", "x.xyz")
+        self.assertEqual(code, 2)
+        self.assertIn("unsupported output extension", err)
+
+    def test_gif_flag_and_extension_must_agree(self):
+        code, err = self._main("render", str(ROOT / "demos" / "aem.toml"),
+                               "-o", "x.gif")            # forgot --gif
+        self.assertEqual(code, 2)
+        self.assertIn("--gif", err)
+        code, err = self._main("render", str(ROOT / "demos" / "aem.toml"),
+                               "-o", "x.mp4", "--gif")   # --gif but .mp4
+        self.assertEqual(code, 2)
+        self.assertIn(".gif", err)
+
+    def test_missing_session_is_reported(self):
+        code, err = self._main("from-session", "definitely-not-here.jsonl",
+                               "-o", "x.toml")
+        self.assertEqual(code, 2)
+        self.assertIn("session log not found", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_still_rejects_non_image_output(self):
+        code, err = self._main("still", str(ROOT / "demos" / "aem.toml"),
+                               "-o", "frame.mp4")
+        self.assertEqual(code, 2)
+        self.assertIn("still writes an image", err)
+
+    def test_unwritable_output_directory_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            blocker = Path(tmp) / "blocker"
+            blocker.write_text("i am a file, not a directory", encoding="utf-8")
+            out = blocker / "nested" / "x.mp4"     # mkdir must fail
+            code, err = self._main("render", str(ROOT / "demos" / "aem.toml"),
+                                   "-o", str(out))
+            self.assertEqual(code, 2)
+            self.assertIn("cannot create output directory", err)
+
+
+class TestEncodeGuards(unittest.TestCase):
+    def test_stream_rejects_nonpositive_fps(self):
+        from demoreel import encode
+        with self.assertRaises(encode.EncodeError):
+            encode.stream(iter([]), 64, 64, 0, "nowhere.mp4")
+
+    def test_check_output_accepts_the_two_real_formats(self):
+        from demoreel import encode
+        encode.check_output("a.mp4", gif=False)
+        encode.check_output("a.gif", gif=True)
+
+    def test_find_ffmpeg_honours_explicit_path(self):
+        from demoreel import encode
+        self.assertEqual(encode.find_ffmpeg("/custom/ffmpeg"), "/custom/ffmpeg")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
